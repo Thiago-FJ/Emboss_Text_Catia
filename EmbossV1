@@ -1,0 +1,202 @@
+Sub CATMain()
+
+    Dim sTexto
+    Dim dAltura
+    Dim dEspessura
+    Dim dEspacamento
+
+    sTexto = InputBox("Digite o texto (A, K, 0-9):", "Texto 3D", "AK0123456789")
+    If sTexto = "" Then Exit Sub
+
+    dAltura      = 8
+    dEspessura   = 1
+    dEspacamento = 8
+
+    Dim oDoc
+    Dim oPart
+    Dim oBody
+    Dim oPlaneXY
+    Dim oFactory
+
+    Set oDoc     = CATIA.ActiveDocument
+    Set oPart    = oDoc.Part
+    Set oBody    = oPart.MainBody
+    Set oPlaneXY = oPart.OriginElements.PlaneXY
+    Set oFactory = oPart.ShapeFactory
+
+    Dim sDocName
+    sDocName = oDoc.Name
+    If Right(sDocName, 8) = ".CATPart" Then
+        sDocName = Left(sDocName, Len(sDocName) - 8)
+    End If
+
+    Dim dPosX
+    dPosX = 0
+
+    Dim aNomes(200)
+    Dim nTotal
+    nTotal = 0
+
+    Dim i
+    For i = 1 To Len(sTexto)
+        Dim sChar
+        sChar = Mid(sTexto, i, 1)
+        If sChar <> " " Then
+
+            Dim oSketch
+            Set oSketch = oBody.Sketches.Add(oPlaneXY)
+            oSketch.Name = "Sk_" & i & "_" & sChar
+
+            Dim oF
+            Set oF = oSketch.OpenEdition()
+            Call DesenharLetra(oF, sChar, dPosX, 0, dAltura)
+            oSketch.CloseEdition
+
+            Dim oRef
+            Set oRef = oPart.CreateReferenceFromName("")
+
+            Dim oPad
+            Set oPad = oFactory.AddNewPadFromRef(oRef, 1)
+            oPad.IsThin = True
+
+            Dim oRef2
+            Set oRef2 = oPart.CreateReferenceFromObject(oSketch)
+            oPad.SetProfileElement oRef2
+
+            ' Guarda nome original Pad.XX antes de renomear
+            aNomes(nTotal) = oPad.Name
+            nTotal = nTotal + 1
+
+            ' NAO renomeia - mantem Pad.XX para o parametro funcionar
+            ' oPad.Name = "Pd_" & i & "_" & sChar
+
+        End If
+        dPosX = dPosX + dEspacamento
+    Next
+
+    ' Update primeiro
+    On Error Resume Next
+    oPart.Update
+    On Error GoTo 0
+
+    ' Seta ThickThin1 com caminho exato igual ao diagnostico
+    Dim j
+    For j = 0 To nTotal - 1
+        On Error Resume Next
+        Dim oParam
+        Dim sPath
+        sPath = sDocName & "\PartBody\" & aNomes(j) & "\ThickThin1"
+        Set oParam = oPart.Parameters.Item(sPath)
+        If Err.Number = 0 Then
+            oParam.Value = dEspessura
+        End If
+        Err.Clear
+        On Error GoTo 0
+    Next
+
+    ' Update final
+    On Error Resume Next
+    oPart.Update
+    On Error GoTo 0
+
+    MsgBox "Concluido!", vbInformation, "Texto 3D"
+
+End Sub
+
+Sub L(oF, x0, y0, x1, y1)
+    oF.CreateLine x0, y0, x1, y1
+End Sub
+
+Sub DesenharLetra(oF, c, dX, dY, dH)
+
+    Dim w : w = dH * 0.6
+    Dim e : e = 0.01
+    Dim x0 : x0 = dX
+    Dim x1 : x1 = dX + w
+    Dim xm : xm = dX + w * 0.5
+    Dim y0 : y0 = dY
+    Dim y1 : y1 = dY + dH
+    Dim ym : ym = dY + dH * 0.5
+
+    Select Case UCase(c)
+
+        Case "A"
+            Call L(oF, x0,   y0,   x0,   y1   )
+            Call L(oF, x1,   y0,   x1,   y1   )
+            Call L(oF, x0,   y1,   xm-e, y1   )
+            Call L(oF, xm+e, y1,   x1,   y1   )
+            Call L(oF, x0+e, ym,   x1-e, ym   )
+
+        Case "K"
+            Call L(oF, x0,   y0,   x0,   y1   )
+            Call L(oF, x0,   ym,   x1,   y1   )
+            Call L(oF, x0+e, ym,   x1,   y0   )
+
+        Case "0"
+            Call L(oF, x0,   y0+e, x0,   y1-e )
+            Call L(oF, x1,   y0+e, x1,   y1-e )
+            Call L(oF, x0+e, y1,   x1-e, y1   )
+            Call L(oF, x0+e, y0,   x1-e, y0   )
+
+        Case "1"
+            Call L(oF, xm,   y0,   xm,   y1   )
+
+        Case "2"
+            Call L(oF, x0+e, y1,   x1-e, y1   )
+            Call L(oF, x1,   y1-e, x1,   ym+e )
+            Call L(oF, x0+e, ym,   x1-e, ym   )
+            Call L(oF, x0,   ym-e, x0,   y0+e )
+            Call L(oF, x0+e, y0,   x1-e, y0   )
+
+        Case "3"
+            Call L(oF, x0+e, y1,   x1-e, y1   )
+            Call L(oF, x0+e, ym,   x1-e, ym   )
+            Call L(oF, x0+e, y0,   x1-e, y0   )
+            Call L(oF, x1,   y0+e, x1,   y1-e )
+
+        Case "4"
+            Call L(oF, x0,   y1,   x0,   ym   )
+            Call L(oF, x0+e, ym,   x1-e, ym   )
+            Call L(oF, x1,   y1,   x1,   y0   )
+
+        Case "5"
+            Call L(oF, x0+e, y1,   x1-e, y1   )
+            Call L(oF, x0,   y1-e, x0,   ym+e )
+            Call L(oF, x0+e, ym,   x1-e, ym   )
+            Call L(oF, x1,   ym-e, x1,   y0+e )
+            Call L(oF, x0+e, y0,   x1-e, y0   )
+
+        Case "6"
+            Call L(oF, x0+e, y1,   x1-e, y1   )
+            Call L(oF, x0,   y1-e, x0,   y0+e )
+            Call L(oF, x0+e, y0,   x1-e, y0   )
+            Call L(oF, x1,   y0+e, x1,   ym-e )
+            Call L(oF, x0+e, ym,   x1-e, ym   )
+
+        Case "7"
+            Call L(oF, x0+e, y1,   x1-e, y1   )
+            Call L(oF, x1,   y1-e, x1,   y0   )
+
+        Case "8"
+            Call L(oF, x0,   y0+e, x0,   y1-e )
+            Call L(oF, x1,   y0+e, x1,   y1-e )
+            Call L(oF, x0+e, y1,   x1-e, y1   )
+            Call L(oF, x0+e, y0,   x1-e, y0   )
+            Call L(oF, x0+e, ym,   x1-e, ym   )
+
+        Case "9"
+            Call L(oF, x0+e, y1,   x1-e, y1   )
+            Call L(oF, x0,   y1-e, x0,   ym+e )
+            Call L(oF, x0+e, ym,   x1-e, ym   )
+            Call L(oF, x1,   y1-e, x1,   y0+e )
+            Call L(oF, x0+e, y0,   x1-e, y0   )
+
+        Case Else
+            Call L(oF, x0, y0, x1, y0)
+            Call L(oF, x1, y0, x1, y1)
+            Call L(oF, x1, y1, x0, y1)
+            Call L(oF, x0, y1, x0, y0)
+
+    End Select
+
+End Sub
